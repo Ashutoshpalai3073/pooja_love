@@ -7,6 +7,7 @@ const FROM = "Ashutosh";
 // Your WhatsApp number with country code, digits only (e.g. "919876543210").
 // When filled in, Pooja gets a button to send you her answer. Leave empty to hide it.
 const WHATSAPP_NUMBER = "";
+const FORM_ACCESS_KEY = "a4c937e0-3cea-4869-9978-0782fd4f0bc6";
 
 const NO_TEXTS = [
   "No",
@@ -38,6 +39,8 @@ export default function App() {
   const [stage, setStage] = useState("ask"); // ask | yes | plan | done
   const [day, setDay] = useState("");
   const [activity, setActivity] = useState(ACTIVITIES[0]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const hearts = useMemo(
     () =>
@@ -83,6 +86,38 @@ export default function App() {
   const prettyDate = day
     ? new Date(day + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
     : "";
+  const submitPlan = async (event) => {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setSubmitError("");
+
+    try {
+      const response = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          access_key: FORM_ACCESS_KEY,
+          subject: `${NAME} picked a date!`,
+          from_name: NAME,
+          message: `Date: ${prettyDate} (${day})\nActivity: ${activity}`,
+        }),
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "The date could not be sent. Please try again.");
+      }
+
+      setStage("done");
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "The date could not be sent. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
   const waLink = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
     `Yes! 💖 Let's go for ${activity} on ${prettyDate}.`
   )}`;
@@ -173,7 +208,7 @@ export default function App() {
             <div className="emoji bounce">🥰</div>
             <h1>Our first date</h1>
             <p className="sub">Pick anything, {NAME}. I'll take care of the rest ✨</p>
-            <form className="plan" onSubmit={(e) => { e.preventDefault(); setStage("done"); }}>
+            <form className="plan" onSubmit={submitPlan}>
               <label>
                 Pick a day
                 <input type="date" min={today} value={day} onChange={(e) => setDay(e.target.value)} required />
@@ -184,7 +219,10 @@ export default function App() {
                   {ACTIVITIES.map((a) => <option key={a}>{a}</option>)}
                 </select>
               </label>
-              <button className="btn yes" type="submit">It's a date! 💌</button>
+              <button className="btn yes" type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Sending..." : "It's a date! 💌"}
+              </button>
+              {submitError && <p role="alert">{submitError}</p>}
             </form>
           </>
         )}
